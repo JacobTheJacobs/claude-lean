@@ -110,10 +110,31 @@ class Install(unittest.TestCase):
         pkg = json.loads((ROOT / "package.json").read_text())["version"]
         plug = json.loads((ROOT / ".claude-plugin/plugin.json").read_text())
         self.assertEqual((plug["name"], plug["version"]), ("lean", pkg))
+        directory = json.loads((ROOT / "plugin/.claude-plugin/plugin.json").read_text())
+        self.assertEqual((directory["name"], directory["version"]), ("lean", pkg))
         hook = json.loads((ROOT / "hooks/hooks.json").read_text())["hooks"]["PreToolUse"][0]
         self.assertEqual(hook["matcher"], "Edit|Write|MultiEdit")
         for c in ("install", "uninstall"):
             self.assertIn("install.sh", (ROOT / f"commands/{c}.md").read_text())
+
+    def test_agy_opt_in(self):
+        with tempfile.TemporaryDirectory() as cfg:
+            m = lambda s: [g["matcher"] for g in s.get("hooks", {}).get("PreToolUse", [])]
+            self.assertEqual(m(self.run_install(cfg)), ["Edit|Write|MultiEdit"])          # off by default
+            s = self.run_install(cfg, "--agy")
+            self.assertEqual(m(s), ["Edit|Write|MultiEdit", "WebSearch"])
+            self.assertIn("agy_search.py", s["hooks"]["PreToolUse"][1]["hooks"][0]["command"])
+            self.assertEqual(m(self.run_install(cfg)), ["Edit|Write|MultiEdit"])          # re-run without it removes it
+            self.run_install(cfg, "--agy")
+            self.assertEqual(self.run_install(cfg, "--uninstall"), {})
+
+
+class AgySearch(unittest.TestCase):
+    def test_falls_back_silently_without_agy(self):
+        r = subprocess.run([sys.executable, str(ROOT / "hooks/agy_search.py")], capture_output=True, text=True,
+                           env={"PATH": "/nonexistent", "HOME": tempfile.gettempdir()},
+                           input=json.dumps({"tool_name": "WebSearch", "tool_input": {"query": "x"}}))
+        self.assertEqual((r.returncode, r.stdout), (0, ""))          # no output: the native WebSearch runs
 
 
 class CacheGuard(unittest.TestCase):

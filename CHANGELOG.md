@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.3.4] - 2026-12-01
+
+- `init --agy` (opt-in): WebSearch runs through Google with the agy CLI on your own Google quota; falls back to the
+  normal WebSearch when agy is missing, fails or is out of quota. Off by default: with it on by default, a THOL
+  run searched more and cost 10% more.
+- `plugin/`: a code-free version of the plugin for Anthropic's plugin directory. `/lean:install` has Claude add the
+  same settings (you approve the edit). No hooks, so no cache warning and no agy.
+- Removed the stale "filter request" issue template (the output filter went in 0.3.0).
+
 ## [0.3.3] - 2026-12-01
 
 - Claude Code plugin: `/plugin marketplace add JacobTheJacobs/claude-lean`, `/plugin install lean@lean-tools`, then

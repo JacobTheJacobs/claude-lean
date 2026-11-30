@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # Claude Lean installer (backs up settings.json first; safe to re-run).
-#   ./install.sh              turns off Claude Code's hidden background requests off (next-prompt suggestions, session titles,
+#   ./install.sh              turns off Claude Code's hidden background requests (next-prompt suggestions, session titles,
 #                             recaps, subagent progress summaries, idle compaction and check-ins), turns off the
 #                             ListAgents tool, caps skill descriptions at 200 characters and warns before edits that
 #                             break the prompt cache; fast mode (/fast) lasts only the session it was turned on in
 #   ./install.sh --background-only   only the background requests (the env switches and idleCompaction): nothing
 #                             Claude sees changes (tools, skill list, hooks and fast mode are left alone)
 #   ./install.sh --no-hook    skip the cache-warning hook (the Claude Code plugin ships it itself)
+#   ./install.sh --agy        also send WebSearch through Google via the agy CLI (your Google quota; falls back to
+#                             the normal WebSearch when agy is missing, fails or is out of quota)
 #   ./install.sh --pin        also turn off Claude Code auto-updates (an update changes the prompt and re-writes the cache)
 #   ./install.sh --cache-1h   also keep the prompt cache 1 hour instead of 5 minutes (API keys only; a Claude
 #                             subscription already gets 1 hour; 1-hour cache writes cost more, so it pays only if you
@@ -20,8 +22,8 @@ import json, os, shlex, shutil, sys, time
 from pathlib import Path
 
 here, args = Path(sys.argv[1]), set(sys.argv[2:])
-if args - {"--pin", "--cache-1h", "--background-only", "--no-hook", "--uninstall"} or ("--uninstall" in args and len(args) > 1):
-    sys.exit("usage: install.sh [--background-only] [--no-hook] [--pin] [--cache-1h] | --uninstall")
+if args - {"--pin", "--cache-1h", "--background-only", "--no-hook", "--agy", "--uninstall"} or ("--uninstall" in args and len(args) > 1):
+    sys.exit("usage: install.sh [--background-only] [--no-hook] [--agy] [--pin] [--cache-1h] | --uninstall")
 un = "--uninstall" in args
 f = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "settings.json"
 try:
@@ -86,8 +88,11 @@ if "--background-only" in args:     # leave everything Claude itself sees untouc
     SETTINGS = {"idleCompaction": False}
 if "--no-hook" in args:
     HOOKS = {}
+if "--agy" in args:
+    HOOKS = {**HOOKS, "agy_search.py": "WebSearch"}
 if not un:
-    pre += [{"matcher": m, "hooks": [{"type": "command", "command": cmd(n)}]} for n, m in HOOKS.items()]
+    pre += [{"matcher": m, "hooks": [{"type": "command", "command": cmd(n), **({"timeout": 120} if n == "agy_search.py" else {})}]}
+            for n, m in HOOKS.items()]
     if "--pin" in args:
         ENV["DISABLE_AUTOUPDATER"] = "1"
     if "--cache-1h" in args:

@@ -1,6 +1,6 @@
 ---
 description: Turn on Claude Lean's settings in ~/.claude/settings.json (backs it up first, never overrides your own values)
-argument-hint: "[--background-only] [--pin] [--cache-1h]"
+argument-hint: "[--background-only] [--agy] [--pin] [--cache-1h]"
 disable-model-invocation: true
 allowed-tools: Bash(bash:*)
 ---

@@ -40,6 +40,7 @@ savings are higher.
 
 Optional flags:
 - `--background-only`: only turn off background requests; nothing Claude sees changes
+- `--agy`: run WebSearch through Google with the [agy](https://antigravity.google) CLI on your own Google quota; falls back to normal WebSearch when agy is missing or out of quota
 - `--pin`: disable auto-updates
 - `--cache-1h`: force 1-hour cache (API keys only)
 
