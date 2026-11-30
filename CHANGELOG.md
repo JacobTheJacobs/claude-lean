@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.3] - 2026-12-01
+
+- Claude Code plugin: `/plugin marketplace add JacobTheJacobs/claude-lean`, `/plugin install lean@lean-tools`, then
+  `/lean:install` (takes the same flags as `init`). The plugin ships the cache-warning hook itself; `/lean:uninstall`
+  removes the settings. Plugins can't ship settings, so the install command applies them.
+- `install.sh --no-hook`: skip the cache-warning hook in settings.json (used by the plugin).
+
 ## [0.3.2] - 2026-11-27
 
 - `init --background-only`: install only the background-request switches (5 env vars and `idleCompaction: false`).

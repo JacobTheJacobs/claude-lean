@@ -51,6 +51,14 @@ npx claude-lean uninstall     # remove everything it added
 npx claude-lean doctor        # check the install
 ```
 
+Or as a Claude Code plugin, inside Claude Code:
+
+```
+/plugin marketplace add JacobTheJacobs/claude-lean
+/plugin install lean@lean-tools
+/lean:install
+```
+
 ## Contributing
 
 Issues and PRs welcome. A change that claims to save tokens needs a before/after measurement. See [CONTRIBUTING.md](https://github.com/JacobTheJacobs/claude-lean/blob/master/CONTRIBUTING.md).

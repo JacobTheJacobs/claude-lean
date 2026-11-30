@@ -1,0 +1,17 @@
+{
+  "name": "lean",
+  "version": "0.3.3",
+  "description": "Make Claude Code cheaper without changing how Claude works. Run /lean:install once: turns off hidden background requests, an unused tool and long skill descriptions. Warns before edits that break the prompt cache.",
+  "author": {
+    "name": "JacobTheJacobs"
+  },
+  "homepage": "https://github.com/JacobTheJacobs/claude-lean",
+  "repository": "https://github.com/JacobTheJacobs/claude-lean",
+  "license": "MIT",
+  "keywords": [
+    "cost",
+    "tokens",
+    "prompt-caching",
+    "settings"
+  ]
+}

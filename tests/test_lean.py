@@ -99,6 +99,22 @@ class Install(unittest.TestCase):
                 self.assertNotIn(k, s)
             self.assertEqual(self.run_install(cfg, "--uninstall"), {})
 
+    def test_no_hook(self):
+        with tempfile.TemporaryDirectory() as cfg:
+            self.run_install(cfg)
+            s = self.run_install(cfg, "--no-hook")                    # plugin install: its own hook, none in settings
+            self.assertNotIn("hooks", s)
+            self.assertEqual(s["permissions"]["deny"], ["ListAgents"])
+
+    def test_plugin_matches_package(self):
+        pkg = json.loads((ROOT / "package.json").read_text())["version"]
+        plug = json.loads((ROOT / ".claude-plugin/plugin.json").read_text())
+        self.assertEqual((plug["name"], plug["version"]), ("lean", pkg))
+        hook = json.loads((ROOT / "hooks/hooks.json").read_text())["hooks"]["PreToolUse"][0]
+        self.assertEqual(hook["matcher"], "Edit|Write|MultiEdit")
+        for c in ("install", "uninstall"):
+            self.assertIn("install.sh", (ROOT / f"commands/{c}.md").read_text())
+
 
 class CacheGuard(unittest.TestCase):
     def guard(self, path):
