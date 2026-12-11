@@ -79,19 +79,25 @@ function main() {
       const sh = path.join(fs.existsSync(path.join(HOME, "install.sh")) ? HOME : PKG, "install.sh");
       if (run("bash", [sh, "--uninstall"]) === 0 && path.resolve(HOME) !== PKG) {
         fs.rmSync(HOME, { recursive: true, force: true });
+        fs.rmSync(path.join(os.homedir(), ".cache", "claude-lean"), { recursive: true, force: true });
         console.log(`removed ${HOME}`);
       }
       return;
     }
     case "doctor": {
       const settings = path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), ".claude"), "settings.json");
-      let hooked = false;
-      try { hooked = fs.readFileSync(settings, "utf8").includes("CLAUDE_LEAN_V2_ADDED"); } catch {}
+      let text = "";
+      try { text = fs.readFileSync(settings, "utf8"); } catch {}
+      const hooked = text.includes("CLAUDE_LEAN_V2_ADDED");
       const rows = [
         ["python3 3.8+", !!python()],
         [`installed in ${HOME}`, fs.existsSync(path.join(HOME, "install.sh"))],
         [`settings in ${settings}`, hooked],
       ];
+      const r = spawnSync("agy", ["models"], { encoding: "utf8", timeout: 20000 });
+      if (text.includes("agy_search.py")) {
+        rows.push(["--agy: agy is installed and lists models (quota isn't checked)", r.status === 0 && /^[a-z][\w.]*-[\w.-]+\t/m.test(r.stdout)]);
+      }
       for (const [k, ok] of rows) console.log(`${ok ? "ok  " : "MISS"}  ${k}`);
       process.exitCode = rows.every((r) => r[1]) ? 0 : 1;
       return;

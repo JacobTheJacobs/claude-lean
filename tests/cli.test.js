@@ -25,7 +25,8 @@ test("init then uninstall leaves settings as they were", () => {
   assert.strictEqual(cli("init").status, 0);
   const s = settings();
   assert.strictEqual(s.skillListingMaxDescChars, 200);
-  assert.ok(s.hooks.PreToolUse[0].hooks[0].command.includes(path.join(env.LEAN_HOME, "hooks", "cache_guard.py")));
+  assert.strictEqual(s.hooks, undefined);
+  assert.strictEqual(s.idleCompaction, undefined);
   assert.strictEqual(cli("doctor").status, 0);
   assert.strictEqual(cli("uninstall").status, 0);
   assert.deepStrictEqual(settings(), { model: "sonnet" });
@@ -43,8 +44,7 @@ test("upgrade from 0.2.x runs the old uninstaller before replacing the folder", 
   fs.writeFileSync(path.join(env.LEAN_HOME, "install.sh"),
     `[ "$1" = --uninstall ] && echo '{}' > "$CLAUDE_CONFIG_DIR/settings.json"\n`);
   assert.strictEqual(cli("init").status, 0);
-  const cmds = settings().hooks.PreToolUse.flatMap((g) => g.hooks.map((h) => h.command));
-  assert.ok(!cmds.includes(oldHook.command));
+  assert.ok(!JSON.stringify(settings()).includes(oldHook.command));
   assert.strictEqual(fs.readFileSync(path.join(env.LEAN_HOME, "VERSION"), "utf8").trim(),
     require("../package.json").version);
 });

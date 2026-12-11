@@ -23,21 +23,14 @@ class Install(unittest.TestCase):
             (Path(cfg) / "settings.json").write_text(json.dumps({"hooks": {"PreToolUse": [
                 {"matcher": "WebSearch", "hooks": [other, *old]}, {"matcher": "Edit", "hooks": [moved]}]}}))
             cmds = [h["command"] for g in self.run_install(cfg)["hooks"]["PreToolUse"] for h in g["hooks"]]
-            self.assertEqual(len(cmds), 2)
-            self.assertIn(other["command"], cmds)
-            self.assertIn(str(ROOT / "hooks/cache_guard.py"), cmds[1])
+            self.assertEqual(cmds, [other["command"]])
 
     def test_missing_hook_never_blocks(self):
         with tempfile.TemporaryDirectory() as cfg:
-            c = self.run_install(cfg)["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
-            gone = c.replace(str(ROOT), "/nowhere")
-            r = subprocess.run(["sh", "-c", gone], input='{"tool_input": {"file_path": "/p/CLAUDE.md"}}',
+            c = self.run_install(cfg, "--agy")["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
+            r = subprocess.run(["sh", "-c", c.replace(str(ROOT), "/nowhere")], input='{"tool_input": {"query": "x"}}',
                                capture_output=True, text=True)
             self.assertEqual((r.returncode, r.stdout), (0, ""))
-            r = subprocess.run(["sh", "-c", c], input='{"tool_input": {"file_path": "/p/CLAUDE.md"}}',
-                               capture_output=True, text=True)
-            self.assertEqual(r.returncode, 0)
-            self.assertIn("cache", r.stdout)
 
     def test_old_marker_migrates(self):
         with tempfile.TemporaryDirectory() as cfg:
@@ -45,7 +38,8 @@ class Install(unittest.TestCase):
                                                                  "env": {"BOOSTV2_ADDED": "setting:idleCompaction,deny:ListAgents"}}))
             s = self.run_install(cfg)
             self.assertNotIn("BOOSTV2_ADDED", s["env"])
-            self.assertIn("setting:idleCompaction", s["env"]["CLAUDE_LEAN_V2_ADDED"])
+            self.assertNotIn("idleCompaction", s)                      # ours from an earlier version: back to the default
+            self.assertNotIn("idleCompaction", s["env"]["CLAUDE_LEAN_V2_ADDED"])
             self.assertEqual(self.run_install(cfg, "--uninstall"), {})
 
     def test_value_changed_after_install_is_kept(self):
@@ -67,11 +61,12 @@ class Install(unittest.TestCase):
             s = self.run_install(cfg, "--pin", "--cache-1h")
             s = self.run_install(cfg, "--pin", "--cache-1h")          # idempotent
             matchers = [g["matcher"] for g in s["hooks"]["PreToolUse"]]
-            self.assertEqual(matchers, ["Bash", "Edit|Write|MultiEdit"])
+            self.assertEqual(matchers, ["Bash"])
             self.assertEqual(s["env"]["DISABLE_AUTOUPDATER"], "1")
             self.assertEqual(s["promptCacheTtl"], "1h")
             self.assertEqual(s["env"]["CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION"], "false")
-            self.assertEqual((s["idleCompaction"], s["skillListingMaxDescChars"]), (False, 200))
+            self.assertEqual(s["skillListingMaxDescChars"], 200)
+            self.assertNotIn("idleCompaction", s)
             self.assertEqual(s["permissions"]["deny"], ["Read(./.env)", "ListAgents"])
             s = self.run_install(cfg)                                  # options dropped on re-run
             self.assertNotIn("DISABLE_AUTOUPDATER", s["env"])
@@ -94,17 +89,26 @@ class Install(unittest.TestCase):
             s = self.run_install(cfg)                                  # full install first, then switch
             s = self.run_install(cfg, "--background-only")
             self.assertEqual(s["env"]["CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION"], "false")
-            self.assertIs(s["idleCompaction"], False)
-            for k in ("hooks", "permissions", "skillListingMaxDescChars", "fastModePerSessionOptIn"):
+            for k in ("idleCompaction", "hooks", "permissions", "skillListingMaxDescChars", "fastModePerSessionOptIn"):
                 self.assertNotIn(k, s)
             self.assertEqual(self.run_install(cfg, "--uninstall"), {})
 
-    def test_no_hook(self):
+    def test_users_own_idle_compaction_is_kept(self):
         with tempfile.TemporaryDirectory() as cfg:
-            self.run_install(cfg)
-            s = self.run_install(cfg, "--no-hook")                    # plugin install: its own hook, none in settings
-            self.assertNotIn("hooks", s)
-            self.assertEqual(s["permissions"]["deny"], ["ListAgents"])
+            (Path(cfg) / "settings.json").write_text(json.dumps({"idleCompaction": False}))      # no marker: the user's
+            self.assertIs(self.run_install(cfg)["idleCompaction"], False)
+            self.assertEqual(self.run_install(cfg, "--uninstall"), {"idleCompaction": False})
+
+    def test_says_when_a_rerun_drops_an_option(self):
+        with tempfile.TemporaryDirectory() as cfg:
+            go = lambda *a: subprocess.run(["bash", str(ROOT / "install.sh"), *a], env={**os.environ, "CLAUDE_CONFIG_DIR": cfg},
+                                           check=True, capture_output=True, text=True).stdout
+            go("--agy", "--pin")
+            self.assertNotIn("note:", go("--agy", "--pin"))
+            out = go()
+            self.assertIn("--agy was on", out)
+            self.assertIn("--pin was on", out)
+            self.assertNotIn("note:", go())
 
     def test_plugin_matches_package(self):
         pkg = json.loads((ROOT / "package.json").read_text())["version"]
@@ -112,42 +116,64 @@ class Install(unittest.TestCase):
         self.assertEqual((plug["name"], plug["version"]), ("lean", pkg))
         directory = json.loads((ROOT / "plugin/.claude-plugin/plugin.json").read_text())
         self.assertEqual((directory["name"], directory["version"]), ("lean", pkg))
-        hook = json.loads((ROOT / "hooks/hooks.json").read_text())["hooks"]["PreToolUse"][0]
-        self.assertEqual(hook["matcher"], "Edit|Write|MultiEdit")
         for c in ("install", "uninstall"):
             self.assertIn("install.sh", (ROOT / f"commands/{c}.md").read_text())
 
     def test_agy_opt_in(self):
         with tempfile.TemporaryDirectory() as cfg:
-            m = lambda s: [g["matcher"] for g in s.get("hooks", {}).get("PreToolUse", [])]
-            self.assertEqual(m(self.run_install(cfg)), ["Edit|Write|MultiEdit"])          # off by default
-            s = self.run_install(cfg, "--agy")
-            self.assertEqual(m(s), ["Edit|Write|MultiEdit", "WebSearch"])
-            self.assertIn("agy_search.py", s["hooks"]["PreToolUse"][1]["hooks"][0]["command"])
-            self.assertEqual(m(self.run_install(cfg)), ["Edit|Write|MultiEdit"])          # re-run without it removes it
+            m = lambda *a: [g["matcher"] for g in self.run_install(cfg, *a).get("hooks", {}).get("PreToolUse", [])]
+            self.assertEqual(m(), [])                                  # off by default
+            self.assertEqual(m("--agy"), ["WebSearch"])
+            self.assertEqual(m("--background-only", "--agy"), ["WebSearch"])
+            self.assertEqual(m(), [])                                  # re-run without it removes it
             self.run_install(cfg, "--agy")
             self.assertEqual(self.run_install(cfg, "--uninstall"), {})
 
 
 class AgySearch(unittest.TestCase):
-    def test_falls_back_silently_without_agy(self):
+    """The hook against a fake agy that logs the model it was asked for and runs the given shell snippet."""
+
+    def ask(self, home, snippet=None):
+        if snippet is not None:
+            agy = Path(home) / "agy"
+            agy.write_text(f'''#!/bin/sh
+M=default; while [ $# -gt 0 ]; do [ "$1" = --model ] && M=$2; shift; done; echo "$M" >> "{home}/used"
+{snippet}
+''')
+            agy.chmod(0o755)
         r = subprocess.run([sys.executable, str(ROOT / "hooks/agy_search.py")], capture_output=True, text=True,
-                           env={"PATH": "/nonexistent", "HOME": tempfile.gettempdir()},
+                           env={"PATH": f"{home}:/usr/bin:/bin" if snippet is not None else "/nonexistent", "HOME": home},
                            input=json.dumps({"tool_name": "WebSearch", "tool_input": {"query": "x"}}))
-        self.assertEqual((r.returncode, r.stdout), (0, ""))          # no output: the native WebSearch runs
+        self.assertEqual(r.returncode, 0)
+        used = Path(home) / "used"
+        return json.loads(r.stdout or "{}"), used.read_text().split() if used.exists() else []
 
+    def fell_back(self, d, why):
+        self.assertNotIn("hookSpecificOutput", d)          # no decision: the native WebSearch runs
+        self.assertIn(why, d["systemMessage"])
 
-class CacheGuard(unittest.TestCase):
-    def guard(self, path):
-        r = subprocess.run([sys.executable, str(ROOT / "hooks/cache_guard.py")], capture_output=True, text=True,
-                           input=json.dumps({"tool_name": "Edit", "tool_input": {"file_path": path}}))
-        return r.stdout.strip()
+    def test_answers_with_agys_default_model(self):
+        with tempfile.TemporaryDirectory() as h:
+            d, used = self.ask(h, "printf 'Summary.\\nSources:\\n1. Title - https://example.com/a\\n'")
+            self.assertEqual(used, ["default"])
+            self.assertEqual(d["hookSpecificOutput"]["permissionDecision"], "deny")
+            self.assertIn("https://example.com/a", d["hookSpecificOutput"]["permissionDecisionReason"])
 
-    def test_warns_on_claude_md_only(self):
-        self.assertIn("cache", json.loads(self.guard("/p/CLAUDE.md"))["systemMessage"])
-        self.assertIn("cache", json.loads(self.guard("/p/.claude/settings.json"))["systemMessage"])
-        self.assertEqual(self.guard("/p/app.py"), "")
-        self.assertEqual(self.guard("/p/.vscode/settings.json"), "")
+    def test_quota_is_remembered(self):
+        with tempfile.TemporaryDirectory() as h:
+            quota = "echo 'Individual quota reached. Resets in 42h21m2s.' >&2; exit 1"
+            d, used = self.ask(h, quota)
+            self.assertEqual(used, ["default"])
+            self.fell_back(d, "out of quota until")
+            d, used = self.ask(h, quota)
+            self.assertEqual(len(used), 1)                 # not asked again before the reset
+            self.fell_back(d, "out of quota until")
+
+    def test_says_why_it_fell_back(self):
+        with tempfile.TemporaryDirectory() as h:
+            self.assertEqual(self.ask(h)[0], {})           # no agy: says nothing, the native WebSearch runs
+            self.fell_back(self.ask(h, "echo 'error: invalid model selection' >&2; exit 1")[0], "invalid model selection")
+            self.fell_back(self.ask(h, "true")[0], "no output")
 
 
 if __name__ == "__main__":

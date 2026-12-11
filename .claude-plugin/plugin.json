@@ -1,7 +1,7 @@
 {
   "name": "lean",
-  "version": "0.3.4",
-  "description": "Make Claude Code cheaper without changing how Claude works. Run /lean:install once: turns off hidden background requests, an unused tool and long skill descriptions. Warns before edits that break the prompt cache.",
+  "version": "0.3.5",
+  "description": "Make Claude Code cheaper without changing how Claude works. Run /lean:install once: turns off hidden background requests, an unused tool and long skill descriptions.",
   "author": {
     "name": "JacobTheJacobs"
   },

@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Claude Lean installer (backs up settings.json first; safe to re-run).
 #   ./install.sh              turns off Claude Code's hidden background requests (next-prompt suggestions, session titles,
-#                             recaps, subagent progress summaries, idle compaction and check-ins), turns off the
-#                             ListAgents tool, caps skill descriptions at 200 characters and warns before edits that
-#                             break the prompt cache; fast mode (/fast) lasts only the session it was turned on in
-#   ./install.sh --background-only   only the background requests (the env switches and idleCompaction): nothing
-#                             Claude sees changes (tools, skill list, hooks and fast mode are left alone)
-#   ./install.sh --no-hook    skip the cache-warning hook (the Claude Code plugin ships it itself)
+#                             recaps, subagent progress summaries and idle check-ins), turns off the ListAgents tool and
+#                             caps skill descriptions at 200 characters; fast mode (/fast) lasts only the session
+#                             it was turned on in
+#   ./install.sh --background-only   only the background requests (the env switches): nothing
+#                             Claude sees changes (tools, skill list and fast mode are left alone)
+#   ./install.sh --no-hook    accepted and ignored (there is no default hook since 0.3.5)
 #   ./install.sh --agy        also send WebSearch through Google via the agy CLI (your Google quota; falls back to
 #                             the normal WebSearch when agy is missing, fails or is out of quota)
 #   ./install.sh --pin        also turn off Claude Code auto-updates (an update changes the prompt and re-writes the cache)
@@ -23,7 +23,7 @@ from pathlib import Path
 
 here, args = Path(sys.argv[1]), set(sys.argv[2:])
 if args - {"--pin", "--cache-1h", "--background-only", "--no-hook", "--agy", "--uninstall"} or ("--uninstall" in args and len(args) > 1):
-    sys.exit("usage: install.sh [--background-only] [--no-hook] [--agy] [--pin] [--cache-1h] | --uninstall")
+    sys.exit("usage: install.sh [--background-only] [--agy] [--pin] [--cache-1h] | --uninstall")
 un = "--uninstall" in args
 f = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "settings.json"
 try:
@@ -34,8 +34,8 @@ if not isinstance(s, dict) or not all(isinstance(s.get(k, {}), dict) for k in ("
         or not isinstance(s.get("permissions", {}).get("deny", []), list):
     sys.exit(f"{f}: unexpected shape (hooks, env and permissions must be objects, permissions.deny a list); fix it first.")
 before = json.dumps(s, sort_keys=True)
-HOOKS = {"cache_guard.py": "Edit|Write|MultiEdit"}
-OLD = ["agy_search.py", "web_guard.py"]   # hooks earlier versions installed
+HOOKS = {"agy_search.py": "WebSearch"} if "--agy" in args else {}
+OLD = ["agy_search.py", "web_guard.py", "cache_guard.py"]   # hooks earlier versions installed
 MARK = "CLAUDE_LEAN_V2_ADDED"   # env key listing the settings we added, so uninstall removes only those
 OLD_MARK = "BOOSTV2_ADDED"       # same, written by earlier versions
 TAG = "# claude-lean-v2"   # ends every hook command we write, so a re-install finds them wherever the folder was
@@ -49,10 +49,12 @@ def cmd(name):
 
 
 # ours: commands carrying our tag, or an earlier install's (no tag; recognised by the boostv2 folder)
-ours = lambda c: c.endswith(TAG) or any(f"boostv2/hooks/{n}" in c for n in [*HOOKS, *OLD])
+ours = lambda c: c.endswith(TAG) or any(f"boostv2/hooks/{n}" in c for n in OLD)
 
 # strip our previous install first, so re-running updates paths and options cleanly
 pre = s.get("hooks", {}).get("PreToolUse", [])
+had = {"--agy": any("agy_search.py" in h.get("command", "") and ours(h["command"]) for g in pre for h in g.get("hooks", [])),
+       "--pin": "env:DISABLE_AUTOUPDATER" in s.get("env", {}).get(MARK, ""), "--cache-1h": "setting:promptCacheTtl" in s.get("env", {}).get(MARK, "")}
 for g in pre:
     g["hooks"] = [h for h in g.get("hooks", []) if not ours(h.get("command", ""))]
 pre = [g for g in pre if g["hooks"]]
@@ -66,13 +68,15 @@ deny = s.get("permissions", {}).get("deny", [])
 ENV = {"CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION": "false", "CLAUDE_CODE_ENABLE_AWAY_SUMMARY": "0",
        "CLAUDE_CODE_DISABLE_TERMINAL_TITLE": "1", "CLAUDE_CODE_DISABLE_AGENT_PROGRESS_SUMMARIES": "1",
        "CLAUDE_CODE_GOAL_CHECKIN_MINUTES": "0"}
-SETTINGS = {"idleCompaction": False, "skillListingMaxDescChars": 200,
+SETTINGS = {"skillListingMaxDescChars": 200,
             "fastModePerSessionOptIn": True}   # /fast lasts one session, so a forgotten fast mode stops costing more
 DENY = ["ListAgents"]
 
 # remove what we added before, but only where it still holds our value: a value the user changed since is theirs now
 ALL_ENV = {**ENV, "DISABLE_AUTOUPDATER": "1"}
-ALL_SETTINGS = {**SETTINGS, "promptCacheTtl": "1h"}
+# idleCompaction: versions before 0.3.5 set it to false. It summarizes a 200K+ conversation before its cache expires, which
+# is cheaper than writing all of it again after a break, so a re-install turns it back on.
+ALL_SETTINGS = {**SETTINGS, "promptCacheTtl": "1h", "idleCompaction": False}
 for item in filter(None, ",".join([env.pop(OLD_MARK, ""), env.pop(MARK, "")]).split(",")):
     kind, _, key = item.partition(":")
     if kind == "env" and key in ALL_ENV and env.get(key) == ALL_ENV[key]:
@@ -84,14 +88,9 @@ for item in filter(None, ",".join([env.pop(OLD_MARK, ""), env.pop(MARK, "")]).sp
 
 added = []
 if "--background-only" in args:     # leave everything Claude itself sees untouched
-    HOOKS, DENY = {}, []
-    SETTINGS = {"idleCompaction": False}
-if "--no-hook" in args:
-    HOOKS = {}
-if "--agy" in args:
-    HOOKS = {**HOOKS, "agy_search.py": "WebSearch"}
+    SETTINGS, DENY = {}, []
 if not un:
-    pre += [{"matcher": m, "hooks": [{"type": "command", "command": cmd(n), **({"timeout": 120} if n == "agy_search.py" else {})}]}
+    pre += [{"matcher": m, "hooks": [{"type": "command", "command": cmd(n), "timeout": 120}]}
             for n, m in HOOKS.items()]
     if "--pin" in args:
         ENV["DISABLE_AUTOUPDATER"] = "1"
@@ -135,5 +134,10 @@ if json.dumps(s, sort_keys=True) != before:
         shutil.copy2(f, bak)
         print(f"backup {bak}")
     f.write_text(json.dumps(s, indent=2) + "\n")
+if HOOKS and not un:
+    print("web search: " + ("goes to Google through agy, on your Google quota" if shutil.which("agy") else
+          "agy isn't installed, so Claude's normal search runs until you install it"))
+for flag in [k for k, on in had.items() if on and k not in args and not un]:
+    print(f"note: {flag} was on and is now off; run again with {flag} to keep it")
 print(("removed Claude Lean from" if un else "installed Claude Lean in") + f" {f}" + (f" (+ {', '.join(added)})" if added else ""))
 PY

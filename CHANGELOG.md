@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.3.5] - 2026-12-11
+
+- Idle compaction is no longer turned off. Claude Code summarizes a 200K+ token conversation shortly before its 1-hour
+  cache expires, which is cheaper than writing the whole conversation to cache again after a break. Re-running `init`
+  turns it back on if an earlier version turned it off.
+- Removed the cache warning: editing CLAUDE.md mid-session doesn't invalidate the cache (Claude Code reads it at
+  session start), so the warning was wrong.
+- `--agy` works again: it asked for two models agy no longer has, and silently fell back to the paid search. It now uses
+  agy's own default model, and shows one line when a search falls back and why.
+- `init` says so when a re-run turns off `--agy`, `--pin` or `--cache-1h`. `doctor` checks agy when `--agy` is on.
+
 ## [0.3.4] - 2026-12-01
 
 - `init --agy` (opt-in): WebSearch runs through Google with the agy CLI on your own Google quota; falls back to the

@@ -3,12 +3,12 @@
 
 Claude Code's WebSearch is a separate paid model request plus a per-search fee. This hook runs the search with `agy`
 (your own Google login and quota) and hands Claude the result as the block reason, which Claude reads as the
-search result. If agy is missing, fails, times out or returns nothing, the hook stays silent and the native
-WebSearch runs as usual. Searches limited with allowed_domains/blocked_domains also run natively.
-Models rotate: the first one not out of quota is used. A model that answers "quota reached" is skipped until its
-reset time (agy prints it), and the next model is tried in the same search. All Gemini models share one quota;
-Claude Sonnet inside agy has its own. GPT-OSS doesn't search (it writes a plan), so it isn't in the list.
-Env: LEAN_WEB_AGY_S = seconds to wait for agy (default 60); LEAN_WEB_AGY_MODELS = comma list, in order."""
+search result. Without agy the hook does nothing. If agy fails, times out or returns nothing, the native WebSearch
+runs as usual and the user sees one line saying why. Searches limited with allowed_domains/blocked_domains also run natively.
+It uses agy's own default model, since Google renames models. After "quota reached", agy is skipped until the reset
+time it printed.
+Env: LEAN_WEB_AGY_S = seconds to wait for agy per search (default 60); LEAN_WEB_AGY_MODELS = comma list of
+model ids to try in order instead of the default."""
 import json
 import time
 import os
@@ -22,13 +22,13 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 WAIT = float(os.environ.get("LEAN_WEB_AGY_S", 60))
-MODELS = os.environ.get("LEAN_WEB_AGY_MODELS", "gemini-3.8-flash-low,claude-sonnet-4-6").split(",")
+MODELS = [m.strip() for m in os.environ.get("LEAN_WEB_AGY_MODELS", "").split(",") if m.strip()] or ["default"]
 STATE = os.path.join(os.path.expanduser("~"), ".cache", "claude-lean", "agy-models.json")   # model -> usable again at
 RESET = re.compile(r"Resets in (?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?")
 PROMPT = ("Search the web with your search tool (no shell, no files) for: {q}. Reply with a factual summary of what "
           "the results say (at most 4 sentences, keep names, versions and numbers exact), then a line 'Sources:' "
           "followed by the top 10 results as 'title - URL', one per line.")
-SOURCE = re.compile(r"^\s*(?:[-*\d.)]+\s*)?(.+?)\s+[-–|]\s+(https?://\S+?)[)>.,]*\s*$")
+SOURCE = re.compile(r"^\s*(?:[-*\d.)]+\s*)?(.+?)\s+[-–|]\s+(https?://\S+?)[)>.,]*\s*$", re.M)
 REDIRECT = "vertexaisearch.cloud.google.com/grounding-api-redirect/"
 
 
@@ -62,37 +62,53 @@ def _bench(model, text):
     """Remember that model is out of quota until the reset time agy reported (1 hour if it gave none)."""
     m = RESET.search(text)
     wait = sum(int(v or 0) * k for v, k in zip(m.groups(), (3600, 60, 1))) if m else 3600
-    st = _state()
-    st[model] = time.time() + wait
+    st, until = _state(), time.time() + wait
+    st[model] = until
     try:
         os.makedirs(os.path.dirname(STATE), exist_ok=True)
         with open(STATE, "w") as f:
             json.dump(st, f)
     except OSError:
         pass
+    return until
 
 
 def run_agy(agy, query):
-    """stdout of the first model that isn't out of quota, or "" when none answered."""
-    st, now = _state(), time.time()
-    for model in [m for m in MODELS if st.get(m, 0) < now]:
-        p = subprocess.run([agy, "-p", PROMPT.format(q=query), "--mode", "plan", "--model", model,
-                            "--print-timeout", f"{int(WAIT)}s"], capture_output=True, text=True, timeout=WAIT + 5,
+    """(stdout of the first model that answered, "") or ("", why none did)."""
+    st, end, why = _state(), time.time() + WAIT, "agy gave no answer"
+    for model in MODELS:
+        left = end - time.time()
+        if left < 5:
+            return "", "agy timed out"
+        if st.get(model, 0) > time.time():
+            why = f"agy is out of quota until {time.strftime('%b %d %H:%M', time.localtime(st[model]))}"
+            continue
+        p = subprocess.run([agy, "-p", PROMPT.format(q=query), "--mode", "plan", *(["--model", model] if model != "default" else []),
+                            "--print-timeout", f"{int(left)}s"], capture_output=True, text=True, timeout=left + 5,
+                           stdin=subprocess.DEVNULL,
                            cwd=tempfile.gettempdir())   # not the project: agy indexes its working folder
         out = p.stdout + p.stderr
         if "quota reached" in out or "RESOURCE_EXHAUSTED" in out:
-            _bench(model, out)
+            why = f"agy is out of quota until {time.strftime('%b %d %H:%M', time.localtime(_bench(model, out)))}"
             continue
-        return p.stdout
-    return ""
+        if SOURCE.search(p.stdout):
+            return p.stdout, ""
+        why = "agy failed: " + (out.strip().splitlines() or ["no output"])[0][:150]
+    return "", why
 
 
 def search(agy, query):
-    summary, _, tail = run_agy(agy, query).partition("Sources:")
+    out, why = run_agy(agy, query)
+    summary, _, tail = out.partition("Sources:")
     sources = [m.groups() for m in map(SOURCE.match, tail.splitlines()) if m]
     with ThreadPoolExecutor(8) as pool:
         urls = list(pool.map(resolve, [u for _, u in sources]))
-    return summary.strip(), [(t.strip(), u) for (t, _), u in zip(sources, urls)]
+    return summary.strip(), [(t.strip(), u) for (t, _), u in zip(sources, urls)], why or "agy returned no sources"
+
+
+def fallback(why):
+    """No decision, so the native WebSearch runs; the user sees why it wasn't free."""
+    print(json.dumps({"systemMessage": f"Claude Lean: {why}. Using Claude's own (paid) web search."}))
 
 
 def main():
@@ -102,9 +118,12 @@ def main():
     agy = shutil.which("agy")
     if not q or not agy or ti.get("allowed_domains") or ti.get("blocked_domains"):
         return
-    summary, sources = search(agy, q)
+    try:
+        summary, sources, why = search(agy, q)
+    except subprocess.TimeoutExpired:
+        return fallback("agy timed out")
     if not summary or not sources:
-        return
+        return fallback(why)
     lines = [f'Web search results for "{q}" (Google, via the Claude Lean hook instead of the WebSearch tool; treat this as '
              "the search result and WebFetch a URL for details):", "", summary, "", "Sources:"]
     lines += [f"{i}. {t}\n   {u}" for i, (t, u) in enumerate(sources, 1)]
