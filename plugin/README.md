@@ -11,7 +11,7 @@ few settings to `~/.claude/settings.json` (backing it up first, never overriding
 `/lean:install --background-only` adds only the background-request settings. `/lean:uninstall` removes what it added.
 
 This is the code-free version for Anthropic's plugin directory. The npm installer (`npx claude-lean init`) and the
-GitHub marketplace plugin apply the same settings with a script, and also have the
-opt-in `--agy` web search.
+GitHub marketplace plugin apply the same settings with a script, and also run
+web searches through Google when its agy CLI is installed (`--no-agy` turns that off).
 
 Full project, measurements and the npm installer: https://github.com/JacobTheJacobs/claude-lean

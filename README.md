@@ -34,6 +34,10 @@ The full skill content still loads when needed, and your existing configuration 
 
 Verify: `npx claude-lean doctor`
 
+See what your Claude Code usage costs and why, from your local logs: `npx claude-lean report`
+
+Web searches run through Google when its agy CLI is installed, on your own quota. Turn it off with `npx claude-lean init --no-agy`.
+
 Uninstall: `npx claude-lean uninstall`
 
 **Smaller prompts. Fewer background requests. Less wasted context.**

@@ -22,7 +22,7 @@ class Install(unittest.TestCase):
                                                    "exit 0 # claude-lean-v2"}
             (Path(cfg) / "settings.json").write_text(json.dumps({"hooks": {"PreToolUse": [
                 {"matcher": "WebSearch", "hooks": [other, *old]}, {"matcher": "Edit", "hooks": [moved]}]}}))
-            cmds = [h["command"] for g in self.run_install(cfg)["hooks"]["PreToolUse"] for h in g["hooks"]]
+            cmds = [h["command"] for g in self.run_install(cfg, "--no-agy")["hooks"]["PreToolUse"] for h in g["hooks"]]
             self.assertEqual(cmds, [other["command"]])
 
     def test_missing_hook_never_blocks(self):
@@ -61,7 +61,7 @@ class Install(unittest.TestCase):
             s = self.run_install(cfg, "--pin", "--cache-1h")
             s = self.run_install(cfg, "--pin", "--cache-1h")          # idempotent
             matchers = [g["matcher"] for g in s["hooks"]["PreToolUse"]]
-            self.assertEqual(matchers, ["Bash"])
+            self.assertEqual(matchers, ["Bash", "WebSearch"])
             self.assertEqual(s["env"]["DISABLE_AUTOUPDATER"], "1")
             self.assertEqual(s["promptCacheTtl"], "1h")
             self.assertEqual(s["env"]["CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION"], "false")
@@ -106,9 +106,12 @@ class Install(unittest.TestCase):
             go("--agy", "--pin")
             self.assertNotIn("note:", go("--agy", "--pin"))
             out = go()
-            self.assertIn("--agy was on", out)
+            self.assertNotIn("--agy was on", out)                      # still on: it's the default
             self.assertIn("--pin was on", out)
             self.assertNotIn("note:", go())
+            self.assertNotIn("note:", go("--no-agy"))                  # turned off on purpose
+            go()
+            self.assertIn("--agy was on", go("--background-only"))
 
     def test_plugin_matches_package(self):
         pkg = json.loads((ROOT / "package.json").read_text())["version"]
@@ -119,13 +122,15 @@ class Install(unittest.TestCase):
         for c in ("install", "uninstall"):
             self.assertIn("install.sh", (ROOT / f"commands/{c}.md").read_text())
 
-    def test_agy_opt_in(self):
+    def test_agy_default_and_opt_out(self):
         with tempfile.TemporaryDirectory() as cfg:
             m = lambda *a: [g["matcher"] for g in self.run_install(cfg, *a).get("hooks", {}).get("PreToolUse", [])]
-            self.assertEqual(m(), [])                                  # off by default
+            self.assertEqual(m(), ["WebSearch"])                       # on by default
             self.assertEqual(m("--agy"), ["WebSearch"])
+            self.assertEqual(m("--no-agy"), [])
+            self.assertEqual(m("--no-hook"), [])
+            self.assertEqual(m("--background-only"), [])
             self.assertEqual(m("--background-only", "--agy"), ["WebSearch"])
-            self.assertEqual(m(), [])                                  # re-run without it removes it
             self.run_install(cfg, "--agy")
             self.assertEqual(self.run_install(cfg, "--uninstall"), {})
 

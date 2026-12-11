@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.3.6] - 2026-12-11
+
+- `claude-lean report`: what your Claude Code usage costs at API list prices, per week: by type and model, cache writes
+  by reason, cache reads by context size, the whole total by content, and what Lean saved (both estimated). Reads the
+  session logs on your machine and sends nothing. Works without installing: `npx claude-lean report`. Options: `--weeks N` (1-8), `--json`.
+- Web searches run through Google by default when Google's agy CLI is installed (your Google login and quota); without
+  agy, or when it fails, Claude's own search runs as before. `init` says which one you get. `--no-agy` turns it off, and
+  `--background-only` leaves it off. It was opt-in (`--agy`) since 0.3.4.
+- The Google search asks for a fuller summary. The old one gave Claude less than half the text of its own search, a
+  likely reason it searched more often.
+
 ## [0.3.5] - 2026-12-11
 
 - Idle compaction is no longer turned off. Claude Code summarizes a 200K+ token conversation shortly before its 1-hour

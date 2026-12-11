@@ -26,7 +26,8 @@ MODELS = [m.strip() for m in os.environ.get("LEAN_WEB_AGY_MODELS", "").split(","
 STATE = os.path.join(os.path.expanduser("~"), ".cache", "claude-lean", "agy-models.json")   # model -> usable again at
 RESET = re.compile(r"Resets in (?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?")
 PROMPT = ("Search the web with your search tool (no shell, no files) for: {q}. Reply with a factual summary of what "
-          "the results say (at most 4 sentences, keep names, versions and numbers exact), then a line 'Sources:' "
+          "the results say, complete enough that the search needn't be repeated (8 to 12 sentences; keep names, versions, "
+          "dates and numbers exact; say where sources disagree and what they don't answer), then a line 'Sources:' "
           "followed by the top 10 results as 'title - URL', one per line.")
 SOURCE = re.compile(r"^\s*(?:[-*\d.)]+\s*)?(.+?)\s+[-–|]\s+(https?://\S+?)[)>.,]*\s*$", re.M)
 REDIRECT = "vertexaisearch.cloud.google.com/grounding-api-redirect/"

@@ -25,7 +25,7 @@ test("init then uninstall leaves settings as they were", () => {
   assert.strictEqual(cli("init").status, 0);
   const s = settings();
   assert.strictEqual(s.skillListingMaxDescChars, 200);
-  assert.strictEqual(s.hooks, undefined);
+  assert.ok(JSON.stringify(s.hooks.PreToolUse).includes("agy_search.py"));
   assert.strictEqual(s.idleCompaction, undefined);
   assert.strictEqual(cli("doctor").status, 0);
   assert.strictEqual(cli("uninstall").status, 0);

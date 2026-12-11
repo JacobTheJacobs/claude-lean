@@ -7,13 +7,13 @@ Small, measured changes win here. The project's promise is that it saves money w
   (`systemMessage`), not to the model, unless the change adds tokens on purpose and says how many.
 - **Claims need numbers.** A change that says it saves tokens comes with a before/after (requests logged through a
   proxy, or a benchmark run against plain Claude Code).
-- **No behavior changes.** No instructions for Claude, no filtering or rewriting of tool output. The one exception is
-  opt-in: `--agy` replaces WebSearch results with Google's, and stays off unless the user asks for it.
+- **No behavior changes.** No instructions for Claude, no filtering or rewriting of tool output. The one exception:
+  WebSearch results come from Google when the agy CLI is installed; `--no-agy` turns that off.
 
 ## Run the tests
 
 ```bash
-npm test          # python3 -m unittest discover -s tests && node --test tests/cli.test.js
+npm test          # python3 -m unittest discover -s tests && node --test tests/cli.test.js tests/report.test.js
 ```
 
 ## Release

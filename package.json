@@ -1,6 +1,6 @@
 {
   "name": "claude-lean",
-  "version": "0.3.5",
+  "version": "0.3.6",
   "description": "Lower Claude Code token usage with one command: turns off hidden background requests, an unused tool and long skill descriptions. Doesn't change how Claude works. No telemetry.",
   "bin": {
     "claude-lean": "bin/cli.js"
@@ -15,7 +15,7 @@
     "!**/__pycache__"
   ],
   "scripts": {
-    "test": "python3 -m unittest discover -s tests -v && node --test tests/cli.test.js"
+    "test": "python3 -m unittest discover -s tests -v && node --test tests/cli.test.js tests/report.test.js"
   },
   "engines": {
     "node": ">=18"

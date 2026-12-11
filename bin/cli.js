@@ -16,9 +16,11 @@ const HELP = `claude-lean ${VERSION}: cut Claude Code costs without changing how
 
   claude-lean init [--pin] [--cache-1h]   install into ~/.claude/settings.json (backup first, re-runnable)
   claude-lean init --background-only      only turn off background requests; nothing Claude sees changes
-  claude-lean init --agy                  also run WebSearch through Google (agy CLI, your Google quota)
+  claude-lean init --no-agy               keep Claude's own web search. By default searches go to Google when its agy
+                                          CLI is installed (your Google quota)
   claude-lean uninstall                   remove everything it added
   claude-lean doctor                      check python3, install folder, settings
+  claude-lean report [--weeks N] [--json] what your usage costs and why, from your local logs (no install needed)
 
 Docs: https://github.com/JacobTheJacobs/claude-lean`;
 
@@ -94,14 +96,18 @@ function main() {
         [`installed in ${HOME}`, fs.existsSync(path.join(HOME, "install.sh"))],
         [`settings in ${settings}`, hooked],
       ];
-      const r = spawnSync("agy", ["models"], { encoding: "utf8", timeout: 20000 });
-      if (text.includes("agy_search.py")) {
-        rows.push(["--agy: agy is installed and lists models (quota isn't checked)", r.status === 0 && /^[a-z][\w.]*-[\w.-]+\t/m.test(r.stdout)]);
-      }
       for (const [k, ok] of rows) console.log(`${ok ? "ok  " : "MISS"}  ${k}`);
+      if (text.includes("agy_search.py")) { // optional, so it doesn't fail the check
+        const r = spawnSync("agy", ["models"], { encoding: "utf8", timeout: 20000 });
+        const works = r.status === 0 && /^[a-z][\w.]*-[\w.-]+\t/m.test(r.stdout);
+        console.log(works ? "ok    web search: agy works (its quota isn't checked)"
+          : `note  web search: ${r.error && r.error.code === "ENOENT" ? "agy isn't installed" : "agy doesn't answer (logged in?)"}, so Claude's own search runs`);
+      }
       process.exitCode = rows.every((r) => r[1]) ? 0 : 1;
       return;
     }
+    case "report":
+      return require("./report.js").report(rest).then((code) => { process.exitCode = code; });
     case "-v":
     case "--version":
       return console.log(VERSION);
