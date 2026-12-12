@@ -1,5 +1,5 @@
 name: Claude Lean
-description: Cut Claude Code costs in CI without changing how Claude works. Turns off background requests and unused tools; local, no telemetry.
+description: Cut Claude Code costs in CI without changing how Claude works. No background requests, no telemetry.
 author: JacobTheJacobs
 branding:
   icon: scissors
