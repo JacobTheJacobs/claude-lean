@@ -164,6 +164,23 @@ M=default; while [ $# -gt 0 ]; do [ "$1" = --model ] && M=$2; shift; done; echo 
             self.assertEqual(d["hookSpecificOutput"]["permissionDecision"], "deny")
             self.assertIn("https://example.com/a", d["hookSpecificOutput"]["permissionDecisionReason"])
 
+    def test_asks_for_low_effort_and_retries_without_it(self):
+        ok = "printf 'Summary.\\nSources:\\n1. Title - https://example.com/a\\n'"
+        for snippet, calls in (
+            (ok, ["low"]),
+            ('case "$*" in *"--effort low"*) echo \'error: invalid model selection: m has no "low" effort\'; exit 1;; esac; ' + ok,
+             ["low", "none"]),
+        ):
+            with tempfile.TemporaryDirectory() as h:
+                agy = Path(h) / "agy"
+                agy.write_text(f'#!/bin/sh\ncase "$*" in *"--effort low"*) echo low >> "{h}/e";; *) echo none >> "{h}/e";; esac\n{snippet}\n')
+                agy.chmod(0o755)
+                r = subprocess.run([sys.executable, str(ROOT / "hooks/agy_search.py")], capture_output=True, text=True,
+                                   env={"PATH": f"{h}:/usr/bin:/bin", "HOME": h},
+                                   input=json.dumps({"tool_name": "WebSearch", "tool_input": {"query": "x"}}))
+                self.assertEqual((Path(h) / "e").read_text().split(), calls)
+                self.assertEqual(json.loads(r.stdout)["hookSpecificOutput"]["permissionDecision"], "deny")
+
     def test_quota_is_remembered(self):
         with tempfile.TemporaryDirectory() as h:
             quota = "echo 'Individual quota reached. Resets in 42h21m2s.' >&2; exit 1"

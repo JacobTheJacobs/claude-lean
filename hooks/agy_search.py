@@ -7,7 +7,8 @@ search result. Without agy the hook does nothing. If agy fails, times out or ret
 runs as usual and the user sees one line saying why. Searches limited with allowed_domains/blocked_domains also run natively.
 It uses agy's own default model, since Google renames models. After "quota reached", agy is skipped until the reset
 time it printed.
-Env: LEAN_WEB_AGY_S = seconds to wait for agy per search (default 60); LEAN_WEB_AGY_MODELS = comma list of
+Env: LEAN_WEB_AGY_S = seconds to wait for agy per search (default 60); LEAN_WEB_AGY_EFFORT = agy's thinking level
+(default low; retried without it if the model has no such level); LEAN_WEB_AGY_MODELS = comma list of
 model ids to try in order instead of the default."""
 import json
 import time
@@ -23,6 +24,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 WAIT = float(os.environ.get("LEAN_WEB_AGY_S", 60))
 MODELS = [m.strip() for m in os.environ.get("LEAN_WEB_AGY_MODELS", "").split(",") if m.strip()] or ["default"]
+EFFORT = os.environ.get("LEAN_WEB_AGY_EFFORT", "low")   # agy's default thinking made a search take 60-120 s; low takes ~15 s
+NO_LOW = set()
 STATE = os.path.join(os.path.expanduser("~"), ".cache", "claude-lean", "agy-models.json")   # model -> usable again at
 RESET = re.compile(r"Resets in (?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?")
 PROMPT = ("Search the web with your search tool (no shell, no files) for: {q}. Reply with a factual summary of what "
@@ -84,11 +87,16 @@ def run_agy(agy, query):
         if st.get(model, 0) > time.time():
             why = f"agy is out of quota until {time.strftime('%b %d %H:%M', time.localtime(st[model]))}"
             continue
-        p = subprocess.run([agy, "-p", PROMPT.format(q=query), "--mode", "plan", *(["--model", model] if model != "default" else []),
-                            "--print-timeout", f"{int(left)}s"], capture_output=True, text=True, timeout=left + 5,
-                           stdin=subprocess.DEVNULL,
-                           cwd=tempfile.gettempdir())   # not the project: agy indexes its working folder
-        out = p.stdout + p.stderr
+        for effort in ([] if model in NO_LOW else ["--effort", EFFORT]), []:
+            left = end - time.time()
+            p = subprocess.run([agy, "-p", PROMPT.format(q=query), "--mode", "plan", *(["--model", model] if model != "default" else []),
+                                *effort, "--print-timeout", f"{max(int(left), 1)}s"], capture_output=True, text=True,
+                               timeout=max(left, 1) + 5, stdin=subprocess.DEVNULL,
+                               cwd=tempfile.gettempdir())   # not the project: agy indexes its working folder
+            out = p.stdout + p.stderr
+            if not effort or "invalid model selection" not in out:
+                break
+            NO_LOW.add(model)   # this model has no such effort level: ask again without one
         if "quota reached" in out or "RESOURCE_EXHAUSTED" in out:
             why = f"agy is out of quota until {time.strftime('%b %d %H:%M', time.localtime(_bench(model, out)))}"
             continue

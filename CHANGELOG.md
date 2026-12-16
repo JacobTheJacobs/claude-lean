@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.3.7] - 2026-12-16
+
+- Google web search is fast again: agy's default thinking level made a search take 60-120 s, so most hit the 60 s limit
+  and fell back to Claude's own (paid) search after the wait. The hook now asks agy for low thinking (10-16 s in tests)
+  and retries without it if the model has no such level. `LEAN_WEB_AGY_EFFORT` sets another level.
+
 ## [0.3.6] - 2026-12-11
 
 - `claude-lean report`: what your Claude Code usage costs at API list prices, per week: by type and model, cache writes

@@ -17,4 +17,4 @@ body:
     id: versions
     attributes:
       label: claude-lean, Claude Code and OS versions
-      placeholder: "0.3.6 / 2.1.345 / Ubuntu 22.04"
+      placeholder: "0.3.7 / 2.1.345 / Ubuntu 22.04"
