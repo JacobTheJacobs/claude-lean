@@ -1,6 +1,10 @@
 # Changelog
 
-## [0.3.7] - 2026-12-16
+## [0.3.8] - 2026-12-16
+
+Same as 0.3.7, which npm left stuck in staging and never published.
+
+## [0.3.7] - 2026-12-16 (not on npm)
 
 - Google web search is fast again: agy's default thinking level made a search take 60-120 s, so most hit the 60 s limit
   and fell back to Claude's own (paid) search after the wait. The hook now asks agy for low thinking (10-16 s in tests)
