@@ -390,6 +390,42 @@ function format(r, { idleCompactionOff, installed = false, agyHook = false, agyF
   return out.join("\n") + "\n";
 }
 
+// A small box for a screenshot: the newest week's headline numbers, with the command that made it.
+function card(r, { installed = false, color = false }) {
+  const paint = (code) => (s) => (color && s ? `\x1b[${code}m${s}\x1b[0m` : s);
+  const bold = paint("1"), dim = paint("2"), accent = paint("38;5;173"), green = paint("32");
+  const plain = (s) => s.replace(/\x1b\[[\d;]*m/g, "").length;
+  const usd = (n) => "$" + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const date = (t) => new Date(t).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  const total = r.total[0], pct = (n) => `${total ? Math.round(100 * n / total) : 0}%`;
+  const output = (r.parts.output || [0])[0], breaks = (r.writes[BREAK] || [0])[0];
+  const saved = sum(Object.values(r.lean).map((v) => v[0]));
+  const [model, spent] = Object.entries(r.models).map(([k, v]) => [k, v[0]]).sort((a, b) => b[1] - a[1])[0] || ["", 0];
+  const rows = [
+    [accent(bold("My Claude Code week")), `${date(r.periods[0][0])} - ${date(r.periods[0][1])}`],
+    [bold(`${usd(total)} at API prices`), ""],
+    [`${r.sessions[0].toLocaleString("en-US")} sessions, ${r.requests[0].toLocaleString("en-US")} requests`, ""],
+    null,
+    ["Claude's new output", pct(output)],
+    ["Reading context (prompt, chat, files)", pct(total - output)],
+  ];
+  if (breaks >= 0.005) rows.push(["Breaks over 1 hour", usd(breaks)]);
+  const free = Math.round((r.lean["web searches through agy"] || [0])[0] / PAID_SEARCH);
+  if (r.webSearches[0] || free)   // the paid ones' cost; agy's are free (in "Lean saved")
+    rows.push([`Web searches: ${r.webSearches[0].toLocaleString("en-US")} paid${free ? `, ${free.toLocaleString("en-US")} free via agy` : ""}`, usd(r.webSearches[0] * PAID_SEARCH)]);
+  if (model) rows.push([`Top model: ${model}`, pct(spent)]);
+  if (saved >= 0.005) rows.push([green(`Lean ${installed ? "saved" : "would save"}`), green(usd(saved))]);
+  rows.push(null, [dim("npx claude-lean report --card"), ""]);
+  const inner = Math.max(44, ...rows.filter(Boolean).map(([l, x]) => plain(l) + plain(x) + 3));
+  const out = ["", `  ${dim(`╭${"─".repeat(inner + 2)}╮`)}`];
+  for (const row of rows) {
+    const [l, x] = row || ["", ""];
+    out.push(`  ${dim("│")} ${l}${" ".repeat(inner - plain(l) - plain(x))}${x} ${dim("│")}`);
+  }
+  out.push(`  ${dim(`╰${"─".repeat(inner + 2)}╯`)}`, "");
+  return out.join("\n");
+}
+
 // Which of Lean's settings are on, and since when: the installer's first backup of settings.json carries the date.
 function leanState(config, settings) {
   const env = settings.env || {};
@@ -410,11 +446,12 @@ function leanState(config, settings) {
   } };
 }
 
-const USAGE = "usage: claude-lean report [--weeks 1-8] [--json]";
+const USAGE = "usage: claude-lean report [--weeks 1-8] [--json] [--card]";
 async function report(args) {
-  let weeks = 2, json = false;
+  let weeks = 2, json = false, small = false;
   for (let i = 0; i < args.length; i++) {
     if (args[i] === "--json") json = true;
+    else if (args[i] === "--card") small = true;
     else if (args[i] === "--weeks" && /^[1-8]$/.test(args[i + 1] || "")) weeks = Number(args[++i]);
     else if (args[i] === "--help" || args[i] === "-h") { console.log(USAGE); return 0; }
     else { console.error(USAGE); return 1; }
@@ -424,13 +461,15 @@ async function report(args) {
   let settings = {};
   try { settings = JSON.parse(fs.readFileSync(path.join(config, "settings.json"), "utf8")) || {}; } catch {}
   const { installed, lean } = leanState(config, settings);
+  if (small && !json) weeks = 1;
   const r = await collect({ dir: path.join(config, "projects"), weeks, lean });
   if (json) { console.log(JSON.stringify({ ...r, leanInstalled: installed, periods: r.periods.map((p) => p.map((t) => new Date(t).toISOString())) }, null, 2)); return 0; }
   if (!sum(r.requests) && !Object.keys(r.unpriced).length) { console.log(`No Claude Code usage in the last ${weeks * 7} days in ${path.join(config, "projects")}`); return 0; }
   const color = process.env.NO_COLOR ? false : process.env.FORCE_COLOR ? process.env.FORCE_COLOR !== "0" : !!process.stdout.isTTY;
+  if (small) { console.log(card(r, { installed, color })); return 0; }
   console.log(format(r, { idleCompactionOff: settings.idleCompaction === false, installed, agyHook: JSON.stringify(settings.hooks || {}).includes("agy_search.py"),
     agyFound: (process.env.PATH || "").split(path.delimiter).some((d) => d && fs.existsSync(path.join(d, "agy"))), logDays: settings.cleanupPeriodDays || 30, color, width: process.stdout.columns || 100 }));
   return 0;
 }
 
-module.exports = { report, collect, price, format };
+module.exports = { report, collect, price, format, card };

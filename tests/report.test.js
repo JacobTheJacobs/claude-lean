@@ -6,7 +6,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const { spawnSync } = require("child_process");
-const { collect, price, format } = require("../bin/report.js");
+const { collect, price, format, card } = require("../bin/report.js");
 
 const CLI = path.resolve(__dirname, "..", "bin", "cli.js");
 const NOW = new Date(2026, 11, 11, 18);
@@ -162,4 +162,26 @@ test("searches: agy's count as saved, Claude's own as paid", async () => {
   assert.match(text(many, { agyHook: true }), /Install Google's agy CLI/);
   assert.doesNotMatch(text(many, { agyHook: true, agyFound: true }), /Google quota/);
   assert.doesNotMatch(format(r, {}), /Google quota/); // one search isn't worth a tip
+});
+
+test("--card: the newest week in a small box, every line the same width", async () => {
+  const config = logs({ "a.jsonl": [reply("m1", 0, usage(0, 1e6, 1e5)), reply("m2", 1, usage(1e6, 0, 1e5))] });
+  const r = await run(config);
+  const text = card(r, {});
+  const lines = text.split("\n").filter(Boolean);
+  assert.strictEqual(new Set(lines.map((l) => [...l].length)).size, 1, text);
+  assert.match(text, /My Claude Code week/);
+  assert.match(text, new RegExp(`\\$${r.total[0].toFixed(2)} at API prices`));
+  const out = Number(text.match(/new output +(\d+)%/)[1]), rest = Number(text.match(/files\) +(\d+)%/)[1]);
+  assert.ok(out > 0 && Math.abs(out + rest - 100) <= 1, text);
+  assert.match(text, /Top model: claude-opus-5-5 +100%/);
+  assert.match(text, /npx claude-lean report --card/);
+  assert.doesNotMatch(text, /Breaks over 1 hour|web searches/);   // only shown when there are some
+  const searched = { ...r, webSearches: [3], lean: { ...r.lean, "web searches through agy": [5 * 0.06] } };
+  assert.match(card(searched, {}), /Web searches: 3 paid, 5 free via agy +\$0\.18 /);
+  assert.match(card({ ...r, webSearches: [3] }, {}), /Web searches: 3 paid +\$0\.18 /);
+  const cli = spawnSync(process.execPath, [CLI, "report", "--card"], { env: { ...process.env, CLAUDE_CONFIG_DIR: config, NO_COLOR: "1" }, encoding: "utf8" });
+  assert.strictEqual(cli.status, 0, cli.stderr);
+  assert.match(cli.stdout, /My Claude Code week/);
+  assert.doesNotMatch(cli.stdout, /Where it all went/);
 });

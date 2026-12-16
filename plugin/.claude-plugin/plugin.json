@@ -1,6 +1,6 @@
 {
   "name": "lean",
-  "version": "0.3.8",
+  "version": "0.3.9",
   "description": "Make Claude Code cheaper without changing how Claude works. Run /lean:install once: it turns off hidden background requests (next-prompt suggestions, session titles, recaps), one rarely used tool and long skill descriptions in your Claude Code settings.",
   "author": { "name": "JacobTheJacobs" },
   "homepage": "https://github.com/JacobTheJacobs/claude-lean",

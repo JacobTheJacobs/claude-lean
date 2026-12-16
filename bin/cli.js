@@ -21,6 +21,7 @@ const HELP = `claude-lean ${VERSION}: cut Claude Code costs without changing how
   claude-lean uninstall                   remove everything it added
   claude-lean doctor                      check python3, install folder, settings
   claude-lean report [--weeks N] [--json] what your usage costs and why, from your local logs (no install needed)
+  claude-lean report --card               the newest week in a small box, for a screenshot
 
 Docs: https://github.com/JacobTheJacobs/claude-lean`;
 

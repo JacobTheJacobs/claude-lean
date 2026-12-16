@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.3.9] - 2026-12-16
+
+- `claude-lean report --card`: the newest week in a small box for a screenshot: the total, how much was Claude's new
+  output vs reading context, breaks over 1 hour, what web searches cost (agy's are free), top model and what Lean saved.
+
 ## [0.3.8] - 2026-12-16
 
 Same as 0.3.7, which npm left stuck in staging and never published.

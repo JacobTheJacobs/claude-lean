@@ -1,6 +1,6 @@
 {
   "name": "claude-lean",
-  "version": "0.3.8",
+  "version": "0.3.9",
   "description": "Lower Claude Code token usage with one command: turns off hidden background requests, an unused tool and long skill descriptions. Doesn't change how Claude works. No telemetry.",
   "bin": {
     "claude-lean": "bin/cli.js"
