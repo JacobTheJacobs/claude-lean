@@ -10,8 +10,8 @@ const readline = require("readline");
 // Versions are spelled out so that a new model shows up as "not priced" instead of getting an older model's price.
 const PRICES = [
   [/(fable|mythos)-5-2/, 8, 40, 0.2], [/(fable|mythos)-5-1/, 10, 50, 0.25], [/(fable|mythos)-5(?!-\d\b)/, 10, 50, 1],
-  [/opus-5-5/, 4, 20, 0.2], [/opus-5(?!-\d\b)/, 5, 25, 0.5], [/opus-4-[5-8]/, 5, 25, 0.5], [/opus-4(?!-[2-9]\b)/, 15, 75, 1.5],
-  [/sonnet-5-5/, 2, 10, 0.1], [/sonnet-5(?!-\d\b)/, 2, 10, 0.2], [/sonnet-4(?!-[7-9]\b)/, 3, 15, 0.3],
+  [/opus-5-[56]/, 4, 20, 0.2], [/opus-5(?!-\d\b)/, 5, 25, 0.5], [/opus-4-[5-8]/, 5, 25, 0.5], [/opus-4(?!-[2-9]\b)/, 15, 75, 1.5],
+  [/sonnet-5-[56]/, 2, 10, 0.1], [/sonnet-5(?!-\d\b)/, 2, 10, 0.2], [/sonnet-4(?!-[7-9]\b)/, 3, 15, 0.3],
   [/haiku-5-5/, 0.1, 0.5, 0.01], [/haiku-4-5/, 1, 5, 0.1],
 ];
 const WRITE_5M = 1.25, WRITE_1H = 2, FAST = 2; // multiples of the normal price

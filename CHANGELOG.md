@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.3.10] - 2026-12-22
+
+- `report` knows the prices of Claude Opus 5.6 and Sonnet 5.6, the new defaults since Claude Code 2.1.354. Before, their
+  requests were left out of the total.
+- README: a demo of `report --card` and `init`.
+
 ## [0.3.9] - 2026-12-16
 
 - `claude-lean report --card`: the newest week in a small box for a screenshot: the total, how much was Claude's new

@@ -3,8 +3,9 @@
 
     python3 docs/make_demo.py
 
-The install scene is captured live (install.sh into a throwaway config dir). The request counts and the benchmark come
-from the README's measured tables."""
+The install scene is captured live (install.sh into a throwaway config dir), the report card from your own logs
+(`report --card`; DEMO_CARD=file reuses a saved one). The request counts and the benchmark come from the README's
+measured tables."""
 import os
 import subprocess
 import tempfile
@@ -18,7 +19,7 @@ W, H, PAD, LH, FS = 1000, 560, 22, 21, 15
 F = ImageFont.truetype(FONT, FS)
 FB = ImageFont.truetype(FONT.replace(".ttf", "-Bold.ttf"), FS)
 BIG = ImageFont.truetype(FONT.replace(".ttf", "-Bold.ttf"), 30)
-BG, BAR, FG, DIM, GRN, RED, ACC = "#14161b", "#1f2229", "#d6d9df", "#7d8590", "#7ee787", "#ff7b72", "#d97757"
+BG, BAR, FG, DIM, GRN, RED, ACC, YEL = "#14161b", "#1f2229", "#d6d9df", "#7d8590", "#7ee787", "#ff7b72", "#d97757", "#e3b341"
 DOTS = ("#ff5f57", "#febc2e", "#28c840")
 
 
@@ -32,7 +33,21 @@ def capture():
     return [head] + [f"  + {a}" for a in added.rstrip(")").split(", ") if a]
 
 
+def card_lines():
+    saved = os.environ.get("DEMO_CARD")
+    out = Path(saved).read_text() if saved else subprocess.run(
+        ["node", str(ROOT / "bin" / "cli.js"), "report", "--card"], env={**os.environ, "NO_COLOR": "1"},
+        capture_output=True, text=True, check=True).stdout
+    return [ln for ln in out.split("\n") if ln.strip()]
+
+
 def color(line):
+    if "My Claude Code week" in line or "at API prices" in line:
+        return ACC
+    if "Lean saved" in line:
+        return GRN
+    if any(k in line for k in ("Breaks over 1 hour", "Reading context", "Web searches")):
+        return YEL
     if "Claude Lean" in line and not line.startswith("$"):
         return ACC
     if line.startswith("  + ") or "-53%" in line or "-24%" in line:
@@ -98,7 +113,7 @@ class Movie:
             return tuple(int(h[i:i + 2], 16) for i in (1, 3, 5))
         cols = []                       # one explicit palette: every text color blended into both backgrounds
         for base in (BG, BAR):
-            for c in (FG, DIM, GRN, RED, ACC, *DOTS):
+            for c in (FG, DIM, GRN, RED, ACC, YEL, *DOTS):
                 for t in range(8):
                     cols.append(tuple(round(x + (y - x) * t / 7) for x, y in zip(rgb(base), rgb(c))))
         cols = list(dict.fromkeys(cols))[:256]
@@ -110,9 +125,15 @@ class Movie:
 
 def main():
     m = Movie()
-    m.card("Claude Lean", ["Claude Code, about 20% cheaper and 24% faster. Same tasks solved.",
-                       "No new instructions for Claude: only switches off what you pay for and don't use."], 2800)
+    m.card("What does Claude Code cost you?", ["Claude Lean shows you, then cuts the part you never asked for.",
+                       "Same Claude. No new instructions. Free, local, no telemetry."], 2600)
     t = "~: bash"
+    L = m.typed([], "npx claude-lean report --card", t)
+    lines = card_lines()
+    m.out(L, [""] + lines, t, ms=110, hold=4200)
+    share = next((ln.split()[-2] for ln in lines if "Reading context" in ln), "Most")
+    m.card(f"{share} of the bill was reading context.", ["Prompt, chat history, files: sent again on every request.",
+                                               "Some of it you never asked for."], 2400)
     L = m.typed([], "npx claude-lean init", t)
     m.out(L, capture(), t, ms=120, hold=2600)
 
@@ -129,7 +150,8 @@ def main():
               "  plain Claude Code   20 / 33   $24.78    135 min",
               "  Claude Lean         20 / 33   $22.65    103 min (-24%)"], t, ms=300, hold=3600)
 
-    m.card("Same tasks solved. Lower bill.", ["npx claude-lean init", "npx claude-lean uninstall removes everything it added"], 3000)
+    m.card("Same tasks solved. Lower bill.", ["npx claude-lean report --card", "npx claude-lean init",
+                                              "npx claude-lean uninstall removes everything it added"], 3200)
     (ROOT / "docs").mkdir(exist_ok=True)
     m.save(ROOT / "docs" / "demo.gif")
     print(f"{len(m.frames)} frames, {sum(m.durs) / 1000:.1f}s")

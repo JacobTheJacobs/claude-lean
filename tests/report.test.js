@@ -73,6 +73,8 @@ test("prices: versions, fast mode, long Haiku prompts", () => {
   assert.deepStrictEqual(["claude-fable-5-2", "claude-fable-5", "claude-opus-5-20260101", "claude-opus-4-8", "claude-opus-4-1-20250805",
     "claude-opus-4-20250514", "claude-sonnet-4-6", "claude-opus-4-9", "claude-opus-5-9"].map((m) => p(m)), [8, 10, 5, 5, 15, 15, 3, null, null]);
   assert.strictEqual(p("claude-opus-5-5", 0, { speed: "fast" }), 8);
+  assert.deepStrictEqual(price("claude-opus-5-6", 0, {}), price("claude-opus-5-5", 0, {}));
+  assert.deepStrictEqual(price("claude-sonnet-5-6", 0, {}), price("claude-sonnet-5-5", 0, {}));
   assert.strictEqual(p("claude-haiku-5-5", 150000), 0.5);
 });
 
@@ -176,11 +178,12 @@ test("--card: the newest week in a small box, every line the same width", async 
   assert.ok(out > 0 && Math.abs(out + rest - 100) <= 1, text);
   assert.match(text, /Top model: claude-opus-5-5 +100%/);
   assert.match(text, /npx claude-lean report --card/);
-  assert.doesNotMatch(text, /Breaks over 1 hour|web searches/);   // only shown when there are some
+  assert.doesNotMatch(text, /Breaks over 1 hour|Web searches/);   // only shown when there are some
   const searched = { ...r, webSearches: [3], lean: { ...r.lean, "web searches through agy": [5 * 0.06] } };
   assert.match(card(searched, {}), /Web searches: 3 paid, 5 free via agy +\$0\.18 /);
   assert.match(card({ ...r, webSearches: [3] }, {}), /Web searches: 3 paid +\$0\.18 /);
-  const cli = spawnSync(process.execPath, [CLI, "report", "--card"], { env: { ...process.env, CLAUDE_CONFIG_DIR: config, NO_COLOR: "1" }, encoding: "utf8" });
+  const today = logs({ "a.jsonl": [{ ...reply("m1", 0, usage(0, 1e6, 1e5)), timestamp: new Date().toISOString() }] }); // the CLI uses the real date
+  const cli = spawnSync(process.execPath, [CLI, "report", "--card"], { env: { ...process.env, CLAUDE_CONFIG_DIR: today, NO_COLOR: "1" }, encoding: "utf8" });
   assert.strictEqual(cli.status, 0, cli.stderr);
   assert.match(cli.stdout, /My Claude Code week/);
   assert.doesNotMatch(cli.stdout, /Where it all went/);
