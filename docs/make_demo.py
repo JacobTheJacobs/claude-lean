@@ -150,8 +150,8 @@ def main():
               "  plain Claude Code   20 / 33   $24.78    135 min",
               "  Claude Lean         20 / 33   $22.65    103 min (-24%)"], t, ms=300, hold=3600)
 
-    m.card("Same tasks solved. Lower bill.", ["npx claude-lean report --card", "npx claude-lean init",
-                                              "npx claude-lean uninstall removes everything it added"], 3200)
+    m.card("53% fewer tokens in a 3-prompt chat.", ["Same answers. One command: npx claude-lean init", "See your own bill: npx claude-lean report --card",
+                                                   "npx claude-lean uninstall removes everything it added"], 3600)
     (ROOT / "docs").mkdir(exist_ok=True)
     m.save(ROOT / "docs" / "demo.gif")
     print(f"{len(m.frames)} frames, {sum(m.durs) / 1000:.1f}s")
